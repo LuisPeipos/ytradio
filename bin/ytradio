@@ -45,6 +45,9 @@ cmd_radio() {
   sel=$(ytfzf -c yt -t -T chafa-sixel -L "$@" 2>/dev/null \
     | grep -oE 'https?://[^ ]*(watch\?v=|playlist\?list=)[^ ]+' | head -1)
   [ -n "$sel" ] || { echo "Nada elegido."; return 0; }
+  # Banner de teclas (paridad con el radio() original de .zshrc, en ANSI puro
+  # porque ytradio es bash/sh — allí usaba print -P de zsh).
+  printf '\033[36m🎮\033[0m  \033[33mespacio\033[0m/\033[33mp\033[0m pausa · \033[33m<\033[0m/\033[33m>\033[0m tema ant/sig · \033[33m←\033[0m/\033[33m→\033[0m saltar 5s · \033[33m9\033[0m/\033[33m0\033[0m volumen · \033[33mm\033[0m mute · \033[33mq\033[0m salir\n'
   build_mpv_opts
   if [[ "$sel" == *list=* ]]; then
     mpv "${OPTS[@]}" "$sel"
@@ -67,18 +70,30 @@ cmd_list() {
   mpv "${OPTS[@]}" "$url"
 }
 
+# Opts para el mpv INTERNO de ytfzf (play/all dejan que ytfzf reproduzca, no
+# llamamos a mpv nosotros como en radio/list). ytfzf reenvía esto a mpv vía
+# `eval echo "$url_handler_opts"` SIN comillas en su propia línea de invocación
+# — cualquier valor con ESPACIO NORMAL interno (p.ej. term-status-msg) se lo
+# come en trozos sueltos y rompe mpv (verificado con una simulación real del
+# pipeline bajo /bin/sh, el intérprete real de ytfzf). Truco: dentro de cada
+# plantilla se usa NBSP (U+00A0) en vez de espacio — visualmente idéntico,
+# pero el word-splitting de sh/bash NO lo trata como separador, así que
+# sobrevive entero. Los espacios NORMALES entre --flag y --flag sí deben
+# quedarse como están: esos SÍ tienen que partirse en argumentos distintos.
+YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --term-playing-msg=♪  \${media-title} --term-status-msg=   \${?pause==yes:⏸ PAUSA}\${?pause==no:▶}  \${time-pos} / \${duration}'
+
 # Busca temas (menú con miniaturas) y reproduce los marcados (Tab + Enter).
 cmd_play() {
   [ $# -gt 0 ] || die "uso: $PROG play <búsqueda>"
   check_deps
-  ytfzf -c yt -m -t -T chafa-sixel "$@"
+  ytfzf -c yt -m -t -T chafa-sixel --url-handler-opts="$YTFZF_URL_OPTS" "$@"
 }
 
 # Reproduce TODOS los resultados sin menú (directo).
 cmd_all() {
   [ $# -gt 0 ] || die "uso: $PROG all <búsqueda>"
   check_deps
-  ytfzf -c yt -m -A "$@"
+  ytfzf -c yt -m -A --url-handler-opts="$YTFZF_URL_OPTS" "$@"
 }
 
 # Muestra qué suena ahora (vía MPRIS / playerctl).
