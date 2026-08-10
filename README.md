@@ -27,6 +27,8 @@ $ ytradio radio oliver tree
   y responde a las teclas multimedia (⏮ ⏯ ⏭). Vía `mpv-mpris`.
 - 🏷️ **Título en vivo** y tiempo de reproducción, con indicador **▶ / ⏸ PAUSA**.
 - 📜 **Historial en pantalla**: cada tema deja su `♪ título` → ves la lista de lo ya sonado.
+- ⏯️ **Retomar podcasts/vídeos largos**: `ytradio continue` lista lo que quedó a medias
+  (con título y posición) y retoma justo donde lo dejaste, aunque hayan pasado días.
 - 🤫 **Salida limpia**: silencia el ruido de mpv (URLs, tracks, tags) y deja solo lo útil.
 
 ## Uso
@@ -36,11 +38,20 @@ ytradio list  <búsqueda>   # busca PLAYLISTS y reproduce la elegida entera
 ytradio play  <búsqueda>   # menú con miniaturas (Tab marca, Enter reproduce)
 ytradio all   <búsqueda>   # reproduce todos los resultados sin menú
 ytradio now                # muestra la canción actual (necesita playerctl)
+ytradio continue           # lista lo que quedó a medias y retoma (necesita fzf)
 ytradio --help
 ```
 
 Controles mientras suena (mpv): `Espacio` pausa · `>`/`<` siguiente/anterior · `q` salir.
 En el escritorio: widget de medios + teclas multimedia.
+
+### Retomar lo que quedó a medias
+`ytradio continue` muestra con `fzf` cada tema/episodio sin terminar —título,
+posición y duración— y al elegirlo lo relanza; mpv retoma solo desde donde
+lo dejaste (aunque hayan pasado días). Un tema desaparece de la lista en
+cuanto lo terminas de escuchar. Lo hace posible un pequeño hook de mpv
+(`scripts/ytradio-history.lua`, instalado por `install.sh`) que registra
+título + posición al cerrar cada reproducción.
 
 ## Instalación
 ```bash
@@ -58,6 +69,7 @@ cd ytradio
 | `chafa` | miniaturas en terminal | `apt install chafa` |
 | `mpv-mpris` *(recomendado)* | controles de escritorio | `apt install mpv-mpris` |
 | `playerctl` *(recomendado)* | `ytradio now` + teclas | `apt install playerctl` |
+| `fzf` *(recomendado)* | `ytradio continue` | `apt install fzf` |
 
 ## Configuración
 - `YTRADIO_INVIDIOUS` — instancia Invidious para buscar playlists en `list`

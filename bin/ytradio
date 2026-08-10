@@ -22,6 +22,10 @@ check_deps() {
 # Solo audio + arranque rápido del mix (lazy) + título/tiempo en vivo.
 # --msg-level=cplayer=warn silencia el ruido de mpv (Playing:/Audio/Subs/File tags)
 #   manteniendo nuestras líneas. term-status-msg muestra ⏸ PAUSA / ▶ según estado.
+# --save-position-on-quit guarda la posición al cerrar (watch_later de mpv, por
+#   URL) y hace que reabrir la MISMA url retome solo; el hook de historial
+#   (scripts/ytradio-history.lua) usa el mismo evento para dejar un registro
+#   legible (título) y así poder listar qué queda a medias con 'continue'.
 # Las cadenas ${media-title}/${time-pos} van en COMILLAS SIMPLES: son sintaxis
 # de mpv, no de bash, y deben llegar literales.
 build_mpv_opts() {
@@ -32,6 +36,7 @@ build_mpv_opts() {
     --prefetch-playlist=yes
     --msg-level=cplayer=warn
     --display-tags=
+    --save-position-on-quit
     '--term-playing-msg=♪  ${media-title}'
     '--term-status-msg=   ${?pause==yes:⏸ PAUSA}${?pause==no:▶}  ${time-pos} / ${duration}'
   )
@@ -80,7 +85,7 @@ cmd_list() {
 # pero el word-splitting de sh/bash NO lo trata como separador, así que
 # sobrevive entero. Los espacios NORMALES entre --flag y --flag sí deben
 # quedarse como están: esos SÍ tienen que partirse en argumentos distintos.
-YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --term-playing-msg=♪  \${media-title} --term-status-msg=   \${?pause==yes:⏸ PAUSA}\${?pause==no:▶}  \${time-pos} / \${duration}'
+YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --save-position-on-quit --term-playing-msg=♪  \${media-title} --term-status-msg=   \${?pause==yes:⏸ PAUSA}\${?pause==no:▶}  \${time-pos} / \${duration}'
 
 # Busca temas (menú con miniaturas) y reproduce los marcados (Tab + Enter).
 cmd_play() {
@@ -103,6 +108,30 @@ cmd_now() {
     || echo "Nada sonando."
 }
 
+# Fichero que mantiene scripts/ytradio-history.lua (instalado en mpv por
+# install.sh): una línea por URL a medias, epoch\tposición\tduración\ttítulo\turl.
+# Se reescribe entero en cada cierre de mpv: dedup por URL, y se retira sola
+# en cuanto se termina (>=95%) — así este fichero es siempre "lo pendiente
+# ahora", no un log que crece sin parar.
+HIST_FILE="$HOME/.local/share/ytradio/history.tsv"
+
+# Lista lo que quedó a medias (podcasts/vídeos largos) y retoma el elegido.
+# La posición exacta la recupera mpv solo (--save-position-on-quit / watch_later
+# por URL en build_mpv_opts) al volver a abrir la MISMA url.
+cmd_continue() {
+  have fzf || die "instala 'fzf' para usar 'continue'"
+  [ -s "$HIST_FILE" ] || { echo "Nada a medias. ¡Todo escuchado!"; return 0; }
+  local sel url
+  sel=$(awk -F'\t' '{
+    pct = ($3 > 0) ? int(($2 / $3) * 100) : 0
+    printf "%3d%%  %s  (%d:%02d / %d:%02d)\t%s\n", pct, $4, $2/60, $2%60, $3/60, $3%60, $5
+  }' "$HIST_FILE" | fzf --delimiter='\t' --with-nth=1)
+  [ -n "$sel" ] || { echo "Nada elegido."; return 0; }
+  url=$(printf '%s' "$sel" | awk -F'\t' '{print $2}')
+  build_mpv_opts
+  mpv "${OPTS[@]}" "$url"
+}
+
 usage() {
   cat <<EOF
 $PROG $VERSION — radio/música de YouTube en la terminal (estilo Spotify)
@@ -113,6 +142,7 @@ USO:
   $PROG play  <búsqueda>   Menú con miniaturas; marca con Tab y Enter para escuchar
   $PROG all   <búsqueda>   Reproduce TODOS los resultados sin menú (directo)
   $PROG now                Muestra la canción actual (necesita playerctl)
+  $PROG continue           Lista lo que quedó a medias (podcasts/vídeos largos) y retoma
   $PROG -h | --help        Esta ayuda
   $PROG -v | --version     Versión
 
@@ -120,7 +150,7 @@ CONTROLES (mientras suena, en mpv):
   Espacio/p pausa · > / < siguiente/anterior · 9/0 volumen · q salir
   En el escritorio (MPRIS): widget de medios + teclas multimedia ⏮ ⏯ ⏭
 
-REQUIERE: ytfzf, mpv, yt-dlp, chafa  (+ mpv-mpris y playerctl recomendados)
+REQUIERE: ytfzf, mpv, yt-dlp, chafa  (+ mpv-mpris, playerctl y fzf recomendados)
 VARIABLES: YTRADIO_INVIDIOUS = instancia Invidious para 'list' (búsqueda de playlists)
 EOF
 }
@@ -133,6 +163,7 @@ main() {
     play)  cmd_play "$@" ;;
     all)   cmd_all "$@" ;;
     now)   cmd_now "$@" ;;
+    continue) cmd_continue "$@" ;;
     -v|--version) echo "$PROG $VERSION" ;;
     -h|--help|"") usage ;;
     *) die "subcomando desconocido: '$sub' (prueba '$PROG --help')" ;;
