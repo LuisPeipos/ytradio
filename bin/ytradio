@@ -4,7 +4,7 @@
 # de escritorio vía MPRIS (título + ⏮ ⏯ ⏭ + teclas multimedia).
 set -euo pipefail
 
-VERSION="1.0.0"
+VERSION="1.1.0"
 PROG="ytradio"
 
 die() { printf '%s: %s\n' "$PROG" "$1" >&2; exit 1; }
