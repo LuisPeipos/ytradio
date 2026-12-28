@@ -29,6 +29,8 @@ $ ytradio radio oliver tree
 - 📜 **Historial en pantalla**: cada tema deja su `♪ título` → ves la lista de lo ya sonado.
 - ⏯️ **Retomar podcasts/vídeos largos**: `ytradio continue` lista lo que quedó a medias
   (con título y posición) y retoma justo donde lo dejaste, aunque hayan pasado días.
+- 🔁 **Reintento al arrancar**: si YouTube rechaza el vídeo antes de que suene (403),
+  `radio` y `continue` lo intentan hasta 2 veces más.
 - 🤫 **Salida limpia**: silencia el ruido de mpv (URLs, tracks, tags) y deja solo lo útil.
 
 ## Uso

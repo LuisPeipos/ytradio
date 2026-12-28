@@ -83,6 +83,24 @@ build_mpv_opts() {
   )
 }
 
+# Lanza mpv con OPTS y lo reintenta si YouTube rechaza el arranque: a veces da un
+# 403 suelto que a la siguiente ya no sale, porque se pide una URL nueva.
+# mpv sale con 2 solo cuando no ha llegado a reproducir nada. Salir con q da 0,
+# Ctrl+C da 4 y un corte a mitad, otro código: ninguno de ellos se reintenta.
+MPV_RETRIES=2
+MPV_RETRY_WAIT=2
+run_mpv() {
+  local rc try=0
+  while :; do
+    rc=0
+    mpv "${OPTS[@]}" "$@" || rc=$?
+    ((rc == 2 && try < MPV_RETRIES)) || return "$rc"
+    try=$((try + 1))
+    printf '%s: no ha arrancado; reintento %d de %d (Ctrl+C para dejarlo)\n' "$PROG" "$try" "$MPV_RETRIES" >&2
+    sleep "$MPV_RETRY_WAIT"
+  done
+}
+
 # Reproduce el MIX/radio de un tema (o una playlist si la URL ya lo es).
 #
 # NO usa el menú interactivo de ytfzf (-L + captura por tubería): en este
@@ -133,10 +151,10 @@ cmd_radio() {
   printf '\033[36m🎮\033[0m  \033[33mespacio\033[0m/\033[33mp\033[0m pausa · \033[33m<\033[0m/\033[33m>\033[0m tema ant/sig · \033[33m←\033[0m/\033[33m→\033[0m 5s · \033[33m↓\033[0m/\033[33m↑\033[0m 1min · \033[33mAvPág\033[0m/\033[33mRePág\033[0m 10min · \033[33mg\033[0m ir a (41, 1:05:00, 50%%) · \033[33m9\033[0m/\033[33m0\033[0m volumen · \033[33mm\033[0m mute · \033[33mq\033[0m salir\n'
   build_mpv_opts
   if [[ "$url" == *list=* ]]; then
-    mpv "${OPTS[@]}" "$url"
+    run_mpv "$url"
   else
     id=${url##*v=}; id=${id%%&*}
-    mpv "${OPTS[@]}" "https://www.youtube.com/watch?v=${id}&list=RD${id}"
+    run_mpv "https://www.youtube.com/watch?v=${id}&list=RD${id}"
   fi
 }
 
@@ -202,7 +220,7 @@ cmd_continue() {
   [ -n "$sel" ] || { echo "Nada elegido."; return 0; }
   IFS=$'\t' read -r _ url pos <<< "$sel"
   build_mpv_opts
-  mpv "${OPTS[@]}" --start="$pos" "$url"
+  run_mpv --start="$pos" "$url"
 }
 
 usage() {
