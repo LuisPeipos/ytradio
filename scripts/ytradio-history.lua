@@ -12,7 +12,7 @@
 --
 -- Formato del historial: una línea por URL a medias
 --   epoch<TAB>posición_seg<TAB>duración_seg<TAB>título<TAB>url
--- Se reescribe entero en cada cierre (dedup por URL); una entrada que ya
+-- Se reescribe entero en cada guardado (dedup por URL); una entrada que ya
 -- terminó (>=95%) o que apenas empezó (<30s) se retira en vez de guardarse.
 
 local HISTORY_FILE = os.getenv("YTRADIO_HISTORY_FILE")
@@ -22,6 +22,7 @@ end
 
 local DONE_THRESHOLD = 0.95
 local MIN_POSITION = 30 -- segundos mínimos para contar como "empezado"
+local SAVE_INTERVAL = 15 -- segundos entre guardados mientras suena
 
 local function read_entries(path)
     local entries = {}
@@ -47,7 +48,10 @@ local function write_entries(path, entries)
     table.sort(list, function(a, b)
         return tonumber(a.ts) > tonumber(b.ts)
     end)
-    local f, err = io.open(path, "w")
+    -- Se escribe aparte y se renombra: si matan mpv a mitad, el historial
+    -- anterior queda entero. El pid evita que dos mpv compartan temporal.
+    local tmp = path .. ".tmp" .. mp.get_property("pid", "")
+    local f, err = io.open(tmp, "w")
     if not f then
         mp.msg.error("no se pudo guardar el historial: " .. tostring(err))
         return
@@ -55,7 +59,15 @@ local function write_entries(path, entries)
     for _, e in ipairs(list) do
         f:write(string.format("%s\t%s\t%s\t%s\t%s\n", e.ts, e.pos, e.dur, e.title, e.url))
     end
-    f:close()
+    local ok
+    ok, err = f:close()
+    if ok then
+        ok, err = os.rename(tmp, path)
+    end
+    if not ok then
+        os.remove(tmp)
+        mp.msg.error("no se pudo guardar el historial: " .. tostring(err))
+    end
 end
 
 local function save_position()
@@ -74,6 +86,9 @@ local function save_position()
     local entries = read_entries(HISTORY_FILE)
 
     if pos < MIN_POSITION or (pos / dur) >= DONE_THRESHOLD then
+        if not entries[url] then
+            return
+        end
         entries[url] = nil -- terminado o casi sin empezar: fuera del pendiente
     else
         entries[url] = {
@@ -90,3 +105,15 @@ end
 -- on_unload y no end-file: en end-file mpv ya ha descargado el fichero, y
 -- posición y duración llegan vacías (y la ruta, vacía o la del tema siguiente).
 mp.add_hook("on_unload", 50, save_position)
+
+-- Al cerrar la pestaña (SIGHUP) mpv muere sin pasar por on_unload, así que
+-- también se guarda cada pocos segundos mientras suena, y al pausar.
+local timer = mp.add_periodic_timer(SAVE_INTERVAL, save_position)
+mp.observe_property("pause", "bool", function(_, paused)
+    if paused then
+        timer:stop()
+        save_position()
+    else
+        timer:resume()
+    end
+end)

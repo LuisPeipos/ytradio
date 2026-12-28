@@ -20,7 +20,7 @@ check_deps() {
 
 # Fichero que mantiene scripts/ytradio-history.lua (instalado en mpv por
 # install.sh): una línea por URL a medias, epoch\tposición\tduración\ttítulo\turl.
-# Se reescribe entero en cada cierre de mpv: dedup por URL, y se retira sola
+# Se reescribe entero en cada guardado (cada 15 s, al pausar y al cerrar): dedup por URL, y se retira sola
 # en cuanto se termina (>=95%) — así este fichero es siempre "lo pendiente
 # ahora", no un log que crece sin parar.
 HIST_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/ytradio/history.tsv"

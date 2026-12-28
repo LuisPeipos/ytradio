@@ -52,7 +52,8 @@ posición y duración— y al elegirlo lo relanza; mpv retoma solo desde donde
 lo dejaste (aunque hayan pasado días). Un tema desaparece de la lista en
 cuanto lo terminas de escuchar. Lo hace posible un pequeño hook de mpv
 (`scripts/ytradio-history.lua`, instalado por `install.sh`) que registra
-título + posición al cerrar cada reproducción. Solo registra lo que abres con
+título + posición cada 15 segundos, al pausar y al cerrar, así que cerrar la
+pestaña de la terminal no la pierde. Solo registra lo que abres con
 `ytradio`, no el resto de vídeos que veas con mpv. No cuenta lo que dejes antes
 de los 30 segundos.
 
