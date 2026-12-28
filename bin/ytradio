@@ -25,9 +25,9 @@ check_deps() {
 # ahora", no un log que crece sin parar.
 HIST_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/ytradio/history.tsv"
 
-# Activa el registro para el mpv que se lance después. El hook es un script
-# global de mpv: sin esta variable no hace nada, y así no apunta los vídeos que
-# se abran fuera de ytradio. Va por entorno (y no por --script-opts) para que
+# Activa los scripts de mpv (historial y barra) para el mpv que se lance después.
+# Son globales: sin esta variable no hacen nada, y así no apuntan los vídeos ni
+# cambian las teclas de lo que se abra fuera de ytradio. Va por entorno (y no por --script-opts) para que
 # llegue también al mpv que lanza ytfzf en play/all.
 enable_history() {
   mkdir -p "${HIST_FILE%/*}"

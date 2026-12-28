@@ -2,6 +2,13 @@
 -- mpv no tiene una propiedad con la barra, así que este script la calcula y la deja en
 -- user-data/ytradio/bar; ytradio la pinta con ${user-data/ytradio/bar} en --term-status-msg.
 -- Sin duración conocida (directos) la barra queda vacía.
+--
+-- mpv carga este script en todas sus reproducciones: sin la variable que pone
+-- bin/ytradio no hace nada, para no cambiar teclas (g, RePág, AvPág) en el resto.
+if (os.getenv("YTRADIO_HISTORY_FILE") or "") == "" then
+    return
+end
+
 local WIDTH = 30
 
 -- Modo «ir a» (tecla g): mientras se teclea el destino, la barra muestra el prompt.
