@@ -12,7 +12,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 check_deps() {
   local missing=()
-  for c in ytfzf mpv yt-dlp; do have "$c" || missing+=("$c"); done
+  for c in ytfzf mpv yt-dlp jq fzf; do have "$c" || missing+=("$c"); done
   if ((${#missing[@]})); then
     die "faltan dependencias: ${missing[*]} (ver README → instalación)"
   fi
@@ -32,32 +32,93 @@ build_mpv_opts() {
   OPTS=(
     --no-video
     --ytdl-format=bestaudio/best
-    --ytdl-raw-options=yes-playlist=,lazy-playlist=
+    # force-ipv4: la URL firmada de Google lleva la IP del cliente que la pidió
+    # (&ip=...) — si yt-dlp la pide por IPv6 (rotatoria, "temporary address")
+    # y luego mpv/ffmpeg la descarga por otra IP, Google devuelve 403. Con
+    # IPv4 fijo en ambos lados, la IP coincide siempre.
+    #
+    # NO añadir cookies-from-browser=chrome aquí: probado 2026-08-17, rompe
+    # el 100% de los vídeos con "Requested format is not available" (con
+    # sesión logueada YouTube devuelve otro set de formatos que este yt-dlp
+    # no sabe listar para bestaudio/best) — mucho peor que el bot-check
+    # ocasional que se suponía iba a arreglar. El bot-check aislado
+    # ("Sign in to confirm you're not a bot") se deja sin arreglar por ahora;
+    # no reintroducir cookies sin verificar antes con --list-formats a mano.
+    --ytdl-raw-options=yes-playlist=,lazy-playlist=,force-ipv4=
+    #
+    # 2026-08-18/19: 403 masivo — causa real: YouTube exige un PO Token (Proof
+    # of Origin) para casi todos los player_client de yt-dlp; el cliente
+    # ANDROID_VR (el que usa esta herramienta) no avisaba de que lo necesitaba
+    # pero la CDN lo exigía igual al descargar, de ahí el 403 solo en
+    # descarga y nunca en la extracción. Se descartaron uno a uno: force-ipv4
+    # (no era esto), --demuxer-lavf-o=icy=0, forzar cabeceras a mano (400 en
+    # vez de 403), --http-chunk-size, --limit-rate, --impersonate chrome
+    # (curl_cffi). SOLUCIÓN REAL: actualizar yt-dlp (`yt-dlp -U`) — la
+    # release 2026.08.19 lo arregla sin necesidad de plugin de PO-Token.
+    # Si vuelve a fallar así, lo primero es comprobar versión de yt-dlp,
+    # no reabrir esta lista de flags.
     --prefetch-playlist=yes
     --msg-level=cplayer=warn
     --display-tags=
     --save-position-on-quit
     '--term-playing-msg=♪  ${media-title}'
-    '--term-status-msg=   ${?pause==yes:⏸ PAUSA}${?pause==no:▶}  ${time-pos} / ${duration}'
+    '--term-status-msg=   ${?pause==yes:⏸ PAUSA}${?pause==no:▶}  ${time-pos} ${user-data/ytradio/bar} ${duration}'
   )
 }
 
 # Reproduce el MIX/radio de un tema (o una playlist si la URL ya lo es).
+#
+# NO usa el menú interactivo de ytfzf (-L + captura por tubería): en este
+# equipo ese camino deja el menú "vivo" pero invisible (fzf responde a
+# teclas pero no pinta nada) en cuanto la salida de ytfzf va a una tubería
+# — reproducido y aislado a mano (2026-08-12); causa exacta dentro de ytfzf
+# sin determinar, posible regresión de versión. ytfzf solo se usa aquí para
+# buscar (-I J: JSON de los resultados) y el menú lo monta este script con
+# fzf directo — mismo patrón verificado a mano que sí funciona.
 cmd_radio() {
   [ $# -gt 0 ] || die "uso: $PROG radio <búsqueda>"
   check_deps
-  local sel id
-  sel=$(ytfzf -c yt -t -T chafa-sixel -L "$@" 2>/dev/null \
-    | grep -oE 'https?://[^ ]*(watch\?v=|playlist\?list=)[^ ]+' | head -1)
+  local sel url id json tty_cols title_len channel_len thumb_cache
+
+  json=$(ytfzf -c yt -I J -a -n 20 "$@" 2>/dev/null | sed -n '/^\[/,$p') || true
+  [ -n "$json" ] || { echo "Nada elegido."; return 0; }
+
+  tty_cols="${COLUMNS:-$(tput cols 2>/dev/null)}"; tty_cols="${tty_cols:-80}"
+  title_len=$((tty_cols / 2))
+  channel_len=$((tty_cols / 5))
+
+  # Miniaturas vía --preview de fzf (no el sistema de ytfzf, que está roto
+  # aquí — ver nota arriba). URL (campo 6) y miniatura (campo 7) van ocultos
+  # de la lista (--with-nth=1..5) pero fzf los expone al preview como {6}/{7}.
+  # Cache por URL de miniatura para no volver a bajarla en cada movimiento
+  # del cursor.
+  thumb_cache="$HOME/.cache/ytradio/thumbs"
+  mkdir -p "$thumb_cache"
+
+  # Ningún campo vacío: `read` con IFS=tab junta tabuladores seguidos (el tab
+  # es «espacio» para IFS), y un campo nulo (YouTube ya no da .date) desplazaba
+  # la URL a la miniatura → mpv recibía watch?v=https://i.ytimg.com/…
+  sel=$(
+    printf '%s' "$json" | jq -r '.[] | [.title, .channel, .duration, .views, .date, .url, .thumbs] | map(. // "-" | tostring) | @tsv' \
+      | while IFS=$'\t' read -r title channel duration views date u thumb; do
+          printf "%-${title_len}.${title_len}s\t%-${channel_len}.${channel_len}s\t%-7.7s\t%-10.10s\t%-14.14s\t%s\t%s\n" \
+            "$title" "$channel" "$duration" "$views" "$date" "$u" "$thumb"
+        done \
+      | fzf --layout=reverse --tabstop=1 --delimiter=$'\t' --with-nth=1,2,3,4,5 \
+          --preview-window='right:45%' \
+          --preview 'f="'"$thumb_cache"'/$(printf "%s" {6} | md5sum | cut -d" " -f1).jpg"; [ -s "$f" ] || curl -s -o "$f" {7} 2>/dev/null; chafa --format=symbols --size="${FZF_PREVIEW_COLUMNS}x${FZF_PREVIEW_LINES}" "$f" 2>/dev/null'
+  ) || true
   [ -n "$sel" ] || { echo "Nada elegido."; return 0; }
+  IFS=$'\t' read -r _ _ _ _ _ url _ <<< "$sel"
+
   # Banner de teclas (paridad con el radio() original de .zshrc, en ANSI puro
   # porque ytradio es bash/sh — allí usaba print -P de zsh).
-  printf '\033[36m🎮\033[0m  \033[33mespacio\033[0m/\033[33mp\033[0m pausa · \033[33m<\033[0m/\033[33m>\033[0m tema ant/sig · \033[33m←\033[0m/\033[33m→\033[0m saltar 5s · \033[33m9\033[0m/\033[33m0\033[0m volumen · \033[33mm\033[0m mute · \033[33mq\033[0m salir\n'
+  printf '\033[36m🎮\033[0m  \033[33mespacio\033[0m/\033[33mp\033[0m pausa · \033[33m<\033[0m/\033[33m>\033[0m tema ant/sig · \033[33m←\033[0m/\033[33m→\033[0m 5s · \033[33m↓\033[0m/\033[33m↑\033[0m 1min · \033[33mAvPág\033[0m/\033[33mRePág\033[0m 10min · \033[33mg\033[0m ir a (41, 1:05:00, 50%%) · \033[33m9\033[0m/\033[33m0\033[0m volumen · \033[33mm\033[0m mute · \033[33mq\033[0m salir\n'
   build_mpv_opts
-  if [[ "$sel" == *list=* ]]; then
-    mpv "${OPTS[@]}" "$sel"
+  if [[ "$url" == *list=* ]]; then
+    mpv "${OPTS[@]}" "$url"
   else
-    id=${sel##*v=}; id=${id%%&*}
+    id=${url##*v=}; id=${id%%&*}
     mpv "${OPTS[@]}" "https://www.youtube.com/watch?v=${id}&list=RD${id}"
   fi
 }
@@ -85,13 +146,13 @@ cmd_list() {
 # pero el word-splitting de sh/bash NO lo trata como separador, así que
 # sobrevive entero. Los espacios NORMALES entre --flag y --flag sí deben
 # quedarse como están: esos SÍ tienen que partirse en argumentos distintos.
-YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --save-position-on-quit --term-playing-msg=♪  \${media-title} --term-status-msg=   \${?pause==yes:⏸ PAUSA}\${?pause==no:▶}  \${time-pos} / \${duration}'
+YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --save-position-on-quit --term-playing-msg=♪  \${media-title} --term-status-msg=   \${?pause==yes:⏸ PAUSA}\${?pause==no:▶}  \${time-pos} \${user-data/ytradio/bar} \${duration}'
 
 # Busca temas (menú con miniaturas) y reproduce los marcados (Tab + Enter).
 cmd_play() {
   [ $# -gt 0 ] || die "uso: $PROG play <búsqueda>"
   check_deps
-  ytfzf -c yt -m -t -T chafa-sixel --url-handler-opts="$YTFZF_URL_OPTS" "$@"
+  ytfzf -c yt -m -t -T chafa --async-thumbnails --url-handler-opts="$YTFZF_URL_OPTS" "$@"
 }
 
 # Reproduce TODOS los resultados sin menú (directo).

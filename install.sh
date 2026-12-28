@@ -10,6 +10,7 @@ echo "✓ ytradio enlazado en $BIN/ytradio"
 MPV_SCRIPTS="$HOME/.config/mpv/scripts"
 mkdir -p "$MPV_SCRIPTS"
 ln -sf "$HERE/scripts/ytradio-history.lua" "$MPV_SCRIPTS/ytradio-history.lua"
+ln -sf "$HERE/scripts/ytradio-bar.lua" "$MPV_SCRIPTS/ytradio-bar.lua"
 echo "✓ hook de historial (continue) enlazado en $MPV_SCRIPTS/ytradio-history.lua"
 
 case ":$PATH:" in
