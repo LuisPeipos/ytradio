@@ -22,6 +22,9 @@ end
 
 local DONE_THRESHOLD = 0.95
 local MIN_POSITION = 30 -- segundos mínimos para contar como "empezado"
+-- Duración mínima (en minutos) para entrar en la lista: sin ella se llenaría de
+-- canciones saltadas. Se cambia con YTRADIO_MIN_MINUTES; 0 lo guarda todo.
+local MIN_DURATION = (tonumber(os.getenv("YTRADIO_MIN_MINUTES") or "") or 10) * 60
 local SAVE_INTERVAL = 15 -- segundos entre guardados mientras suena
 
 local function read_entries(path)
@@ -90,6 +93,8 @@ local function save_position()
             return
         end
         entries[url] = nil -- terminado o casi sin empezar: fuera del pendiente
+    elseif dur < MIN_DURATION and not entries[url] then
+        return -- demasiado corto; lo que ya estaba en la lista se sigue actualizando
     else
         entries[url] = {
             ts = tostring(os.time()),

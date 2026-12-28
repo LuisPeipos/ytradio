@@ -225,6 +225,7 @@ CONTROLES (mientras suena, en mpv):
 
 REQUIERE: ytfzf, mpv, yt-dlp, jq, fzf, chafa  (+ mpv-mpris y playerctl recomendados)
 VARIABLES: YTRADIO_INVIDIOUS = instancia Invidious para 'list' (búsqueda de playlists)
+           YTRADIO_MIN_MINUTES = duración mínima para 'continue' (10 por defecto; 0 = todo)
 EOF
 }
 

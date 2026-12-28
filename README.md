@@ -47,7 +47,7 @@ Controles mientras suena (mpv): `Espacio` pausa · `>`/`<` siguiente/anterior ·
 En el escritorio: widget de medios + teclas multimedia.
 
 ### Retomar lo que quedó a medias
-`ytradio continue` muestra con `fzf` cada tema/episodio sin terminar —título,
+`ytradio continue` muestra con `fzf` cada episodio o vídeo sin terminar —título,
 posición y duración— y al elegirlo lo relanza; mpv retoma solo desde donde
 lo dejaste (aunque hayan pasado días). Un tema desaparece de la lista en
 cuanto lo terminas de escuchar. Lo hace posible un pequeño hook de mpv
@@ -55,7 +55,8 @@ cuanto lo terminas de escuchar. Lo hace posible un pequeño hook de mpv
 título + posición cada 15 segundos, al pausar y al cerrar, así que cerrar la
 pestaña de la terminal no la pierde. Solo registra lo que abres con
 `ytradio`, no el resto de vídeos que veas con mpv. No cuenta lo que dejes antes
-de los 30 segundos.
+de los 30 segundos, ni lo que dure menos de 10 minutos (para que no se llene de
+canciones saltadas; se cambia con `YTRADIO_MIN_MINUTES`).
 
 La lista se guarda en `${XDG_DATA_HOME:-~/.local/share}/ytradio/history.tsv`.
 
@@ -81,6 +82,9 @@ cd ytradio
 ## Configuración
 - `YTRADIO_INVIDIOUS` — instancia Invidious para buscar playlists en `list`
   (por defecto `https://inv.thepixora.com`).
+- `YTRADIO_MIN_MINUTES` — duración mínima, en minutos, para que algo entre en
+  `continue` (por defecto `10`; `0` lo guarda todo). Lo que ya está en la lista no
+  se borra al cambiarla. Ejemplo: `export YTRADIO_MIN_MINUTES=20`.
 
 ## Créditos
 `ytradio` no reinventa nada: orquesta tres herramientas excelentes.
