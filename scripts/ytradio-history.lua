@@ -6,21 +6,22 @@
 -- misma URL): este script añade el título legible, para poder LISTAR qué
 -- hay pendiente sin tener que recordar la URL exacta.
 --
--- Formato de ~/.local/share/ytradio/history.tsv: una línea por URL a medias
+-- mpv carga este script en TODAS sus reproducciones, pero solo actúa si
+-- bin/ytradio lo ha lanzado: YTRADIO_HISTORY_FILE trae la ruta del historial
+-- (la carpeta ya la crea bin/ytradio). Sin esa variable no registra nada.
+--
+-- Formato del historial: una línea por URL a medias
 --   epoch<TAB>posición_seg<TAB>duración_seg<TAB>título<TAB>url
 -- Se reescribe entero en cada cierre (dedup por URL); una entrada que ya
 -- terminó (>=95%) o que apenas empezó (<30s) se retira en vez de guardarse.
 
-local utils = require("mp.utils")
+local HISTORY_FILE = os.getenv("YTRADIO_HISTORY_FILE")
+if not HISTORY_FILE or HISTORY_FILE == "" then
+    return
+end
 
 local DONE_THRESHOLD = 0.95
 local MIN_POSITION = 30 -- segundos mínimos para contar como "empezado"
-
-local function history_path()
-    local dir = (os.getenv("XDG_DATA_HOME") or (os.getenv("HOME") .. "/.local/share")) .. "/ytradio"
-    utils.subprocess({ args = { "mkdir", "-p", dir } })
-    return dir .. "/history.tsv"
-end
 
 local function read_entries(path)
     local entries = {}
@@ -46,8 +47,9 @@ local function write_entries(path, entries)
     table.sort(list, function(a, b)
         return tonumber(a.ts) > tonumber(b.ts)
     end)
-    local f = io.open(path, "w")
+    local f, err = io.open(path, "w")
     if not f then
+        mp.msg.error("no se pudo guardar el historial: " .. tostring(err))
         return
     end
     for _, e in ipairs(list) do
@@ -56,7 +58,7 @@ local function write_entries(path, entries)
     f:close()
 end
 
-local function on_end_file()
+local function save_position()
     local url = mp.get_property("path")
     local title = mp.get_property("media-title") or url
     local pos = mp.get_property_number("time-pos")
@@ -65,8 +67,11 @@ local function on_end_file()
         return
     end
 
-    local path = history_path()
-    local entries = read_entries(path)
+    -- Si YouTube no despliega el mix, la ruta conserva &list=RD… Se guarda solo el
+    -- vídeo: al retomarlo con --start, un mix empezaría TODOS sus temas ahí.
+    url = url:gsub("&list=RD[^&]*", "")
+
+    local entries = read_entries(HISTORY_FILE)
 
     if pos < MIN_POSITION or (pos / dur) >= DONE_THRESHOLD then
         entries[url] = nil -- terminado o casi sin empezar: fuera del pendiente
@@ -75,11 +80,13 @@ local function on_end_file()
             ts = tostring(os.time()),
             pos = string.format("%.0f", pos),
             dur = string.format("%.0f", dur),
-            title = title:gsub("\t", " "),
+            title = title:gsub("%c", " "),
             url = url,
         }
     end
-    write_entries(path, entries)
+    write_entries(HISTORY_FILE, entries)
 end
 
-mp.register_event("end-file", on_end_file)
+-- on_unload y no end-file: en end-file mpv ya ha descargado el fichero, y
+-- posición y duración llegan vacías (y la ruta, vacía o la del tema siguiente).
+mp.add_hook("on_unload", 50, save_position)

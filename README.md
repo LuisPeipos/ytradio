@@ -12,20 +12,20 @@ miniaturas, mix/radio continuo, controles de escritorio (MPRIS) y título en viv
 $ ytradio radio oliver tree
 # → menú con miniaturas → eliges un tema → suena su MIX (lista continua afín)
 ♪  Oliver Tree - Cowboys Don't Cry
-   ▶ 00:00:11 / 00:02:35
+   ▶  00:00:11 ━━●───────────────────────────   7% 00:02:35
 ```
 
 > 🚧 **TODO**: GIF de demo pendiente. Genéralo con `./scripts/record-demo.sh`
 > (graba con asciinema → convierte a GIF con agg) y se incrustará aquí.
 
 ## Características
-- 🔎 **Búsqueda con miniaturas** dentro de la terminal (sixel vía chafa).
+- 🔎 **Búsqueda con miniaturas** dentro de la terminal (vía chafa).
 - 📻 **Mix/radio continuo**: a partir de un tema, encadena temas afines.
 - ⚡ **Arranque rápido**: `lazy-playlist` → empieza a sonar en segundos, no espera a
   procesar los ~300 temas del mix; `prefetch-playlist` → saltos instantáneos.
 - 🎛️ **Controles de escritorio (MPRIS)**: aparece en el widget de medios de GNOME/KDE
   y responde a las teclas multimedia (⏮ ⏯ ⏭). Vía `mpv-mpris`.
-- 🏷️ **Título en vivo** y tiempo de reproducción, con indicador **▶ / ⏸ PAUSA**.
+- 🏷️ **Título en vivo**, tiempo y barra de progreso, con indicador **▶ / ⏸ PAUSA**.
 - 📜 **Historial en pantalla**: cada tema deja su `♪ título` → ves la lista de lo ya sonado.
 - ⏯️ **Retomar podcasts/vídeos largos**: `ytradio continue` lista lo que quedó a medias
   (con título y posición) y retoma justo donde lo dejaste, aunque hayan pasado días.
@@ -38,11 +38,12 @@ ytradio list  <búsqueda>   # busca PLAYLISTS y reproduce la elegida entera
 ytradio play  <búsqueda>   # menú con miniaturas (Tab marca, Enter reproduce)
 ytradio all   <búsqueda>   # reproduce todos los resultados sin menú
 ytradio now                # muestra la canción actual (necesita playerctl)
-ytradio continue           # lista lo que quedó a medias y retoma (necesita fzf)
+ytradio continue           # lista lo que quedó a medias y retoma
 ytradio --help
 ```
 
-Controles mientras suena (mpv): `Espacio` pausa · `>`/`<` siguiente/anterior · `q` salir.
+Controles mientras suena (mpv): `Espacio` pausa · `>`/`<` siguiente/anterior · `←`/`→` 5 s ·
+`↓`/`↑` 1 min · `AvPág`/`RePág` 10 min · `g` ir a (`41`, `1:05:00`, `50%`) · `q` salir.
 En el escritorio: widget de medios + teclas multimedia.
 
 ### Retomar lo que quedó a medias
@@ -51,13 +52,17 @@ posición y duración— y al elegirlo lo relanza; mpv retoma solo desde donde
 lo dejaste (aunque hayan pasado días). Un tema desaparece de la lista en
 cuanto lo terminas de escuchar. Lo hace posible un pequeño hook de mpv
 (`scripts/ytradio-history.lua`, instalado por `install.sh`) que registra
-título + posición al cerrar cada reproducción.
+título + posición al cerrar cada reproducción. Solo registra lo que abres con
+`ytradio`, no el resto de vídeos que veas con mpv. No cuenta lo que dejes antes
+de los 30 segundos.
+
+La lista se guarda en `${XDG_DATA_HOME:-~/.local/share}/ytradio/history.tsv`.
 
 ## Instalación
 ```bash
-git clone https://github.com/TU_USUARIO/ytradio.git
+git clone https://github.com/LuisPeipos/ytradio.git
 cd ytradio
-./install.sh        # symlinkea bin/ytradio en ~/.local/bin y comprueba dependencias
+./install.sh        # enlaza ytradio en ~/.local/bin y sus scripts en ~/.config/mpv/scripts
 ```
 
 ### Dependencias
@@ -66,10 +71,11 @@ cd ytradio
 | `ytfzf` | búsqueda + menú | [pystardust/ytfzf](https://github.com/pystardust/ytfzf) |
 | `mpv` | reproducción | `apt install mpv` |
 | `yt-dlp` | extracción de stream | release oficial de yt-dlp |
+| `jq` | leer los resultados de la búsqueda | `apt install jq` |
+| `fzf` | menús de `radio` y `continue` | `apt install fzf` |
 | `chafa` | miniaturas en terminal | `apt install chafa` |
 | `mpv-mpris` *(recomendado)* | controles de escritorio | `apt install mpv-mpris` |
 | `playerctl` *(recomendado)* | `ytradio now` + teclas | `apt install playerctl` |
-| `fzf` *(recomendado)* | `ytradio continue` | `apt install fzf` |
 
 ## Configuración
 - `YTRADIO_INVIDIOUS` — instancia Invidious para buscar playlists en `list`

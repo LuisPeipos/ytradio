@@ -18,6 +18,22 @@ check_deps() {
   fi
 }
 
+# Fichero que mantiene scripts/ytradio-history.lua (instalado en mpv por
+# install.sh): una línea por URL a medias, epoch\tposición\tduración\ttítulo\turl.
+# Se reescribe entero en cada cierre de mpv: dedup por URL, y se retira sola
+# en cuanto se termina (>=95%) — así este fichero es siempre "lo pendiente
+# ahora", no un log que crece sin parar.
+HIST_FILE="${XDG_DATA_HOME:-$HOME/.local/share}/ytradio/history.tsv"
+
+# Activa el registro para el mpv que se lance después. El hook es un script
+# global de mpv: sin esta variable no hace nada, y así no apunta los vídeos que
+# se abran fuera de ytradio. Va por entorno (y no por --script-opts) para que
+# llegue también al mpv que lanza ytfzf en play/all.
+enable_history() {
+  mkdir -p "${HIST_FILE%/*}"
+  export YTRADIO_HISTORY_FILE="$HIST_FILE"
+}
+
 # Opciones de mpv compartidas → variable global OPTS.
 # Solo audio + arranque rápido del mix (lazy) + título/tiempo en vivo.
 # --msg-level=cplayer=warn silencia el ruido de mpv (Playing:/Audio/Subs/File tags)
@@ -29,6 +45,7 @@ check_deps() {
 # Las cadenas ${media-title}/${time-pos} van en COMILLAS SIMPLES: son sintaxis
 # de mpv, no de bash, y deben llegar literales.
 build_mpv_opts() {
+  enable_history
   OPTS=(
     --no-video
     --ytdl-format=bestaudio/best
@@ -152,6 +169,7 @@ YTFZF_URL_OPTS='--msg-level=cplayer=warn --display-tags= --save-position-on-quit
 cmd_play() {
   [ $# -gt 0 ] || die "uso: $PROG play <búsqueda>"
   check_deps
+  enable_history
   ytfzf -c yt -m -t -T chafa --async-thumbnails --url-handler-opts="$YTFZF_URL_OPTS" "$@"
 }
 
@@ -159,6 +177,7 @@ cmd_play() {
 cmd_all() {
   [ $# -gt 0 ] || die "uso: $PROG all <búsqueda>"
   check_deps
+  enable_history
   ytfzf -c yt -m -A --url-handler-opts="$YTFZF_URL_OPTS" "$@"
 }
 
@@ -169,28 +188,21 @@ cmd_now() {
     || echo "Nada sonando."
 }
 
-# Fichero que mantiene scripts/ytradio-history.lua (instalado en mpv por
-# install.sh): una línea por URL a medias, epoch\tposición\tduración\ttítulo\turl.
-# Se reescribe entero en cada cierre de mpv: dedup por URL, y se retira sola
-# en cuanto se termina (>=95%) — así este fichero es siempre "lo pendiente
-# ahora", no un log que crece sin parar.
-HIST_FILE="$HOME/.local/share/ytradio/history.tsv"
-
 # Lista lo que quedó a medias (podcasts/vídeos largos) y retoma el elegido.
-# La posición exacta la recupera mpv solo (--save-position-on-quit / watch_later
-# por URL en build_mpv_opts) al volver a abrir la MISMA url.
+# watch_later de mpv solo guarda la posición al SALIR, no al saltar de tema con
+# '>', así que se pasa la del historial en --start.
 cmd_continue() {
   have fzf || die "instala 'fzf' para usar 'continue'"
   [ -s "$HIST_FILE" ] || { echo "Nada a medias. ¡Todo escuchado!"; return 0; }
-  local sel url
+  local sel url pos
   sel=$(awk -F'\t' '{
     pct = ($3 > 0) ? int(($2 / $3) * 100) : 0
-    printf "%3d%%  %s  (%d:%02d / %d:%02d)\t%s\n", pct, $4, $2/60, $2%60, $3/60, $3%60, $5
-  }' "$HIST_FILE" | fzf --delimiter='\t' --with-nth=1)
+    printf "%3d%%  %s  (%d:%02d / %d:%02d)\t%s\t%s\n", pct, $4, $2/60, $2%60, $3/60, $3%60, $5, $2
+  }' "$HIST_FILE" | fzf --delimiter='\t' --with-nth=1) || true
   [ -n "$sel" ] || { echo "Nada elegido."; return 0; }
-  url=$(printf '%s' "$sel" | awk -F'\t' '{print $2}')
+  IFS=$'\t' read -r _ url pos <<< "$sel"
   build_mpv_opts
-  mpv "${OPTS[@]}" "$url"
+  mpv "${OPTS[@]}" --start="$pos" "$url"
 }
 
 usage() {
@@ -211,7 +223,7 @@ CONTROLES (mientras suena, en mpv):
   Espacio/p pausa · > / < siguiente/anterior · 9/0 volumen · q salir
   En el escritorio (MPRIS): widget de medios + teclas multimedia ⏮ ⏯ ⏭
 
-REQUIERE: ytfzf, mpv, yt-dlp, chafa  (+ mpv-mpris, playerctl y fzf recomendados)
+REQUIERE: ytfzf, mpv, yt-dlp, jq, fzf, chafa  (+ mpv-mpris y playerctl recomendados)
 VARIABLES: YTRADIO_INVIDIOUS = instancia Invidious para 'list' (búsqueda de playlists)
 EOF
 }

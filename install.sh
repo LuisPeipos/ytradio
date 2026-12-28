@@ -11,7 +11,7 @@ MPV_SCRIPTS="$HOME/.config/mpv/scripts"
 mkdir -p "$MPV_SCRIPTS"
 ln -sf "$HERE/scripts/ytradio-history.lua" "$MPV_SCRIPTS/ytradio-history.lua"
 ln -sf "$HERE/scripts/ytradio-bar.lua" "$MPV_SCRIPTS/ytradio-bar.lua"
-echo "✓ hook de historial (continue) enlazado en $MPV_SCRIPTS/ytradio-history.lua"
+echo "✓ scripts de mpv (historial y barra) enlazados en $MPV_SCRIPTS"
 
 case ":$PATH:" in
   *":$BIN:"*) : ;;
@@ -20,10 +20,10 @@ esac
 
 echo "Comprobando dependencias:"
 miss=0
-for c in ytfzf mpv yt-dlp chafa; do
+for c in ytfzf mpv yt-dlp jq fzf chafa; do
   if command -v "$c" >/dev/null 2>&1; then echo "  ✓ $c"; else echo "  ✗ $c (requerido)"; miss=1; fi
 done
-for c in mpv-mpris playerctl fzf; do
+for c in playerctl; do
   command -v "$c" >/dev/null 2>&1 && echo "  ✓ $c (opcional)" || echo "  · $c (opcional, recomendado)"
 done
 # mpv-mpris es un plugin, no un binario:
